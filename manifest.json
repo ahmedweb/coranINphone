@@ -1,0 +1,9 @@
+{
+  "name": "Le Coran",
+  "short_name": "Coran",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f2a1d",
+  "theme_color": "#0f2a1d",
+  "icons": []
+}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coran">
+<link rel="manifest" href="manifest.json">
+<title>Le Coran</title>
+<style>
+:root{--bg:#ffffff;--card:#f4f4f4;--txt:#1b1b1b;--accent:#0a7d4f;--sub:#555}
+[data-theme=sombre]{--bg:#121212;--card:#1e1e1e;--txt:#eaeaea;--accent:#4cc38a;--sub:#aaa}
+[data-theme=jaune]{--bg:#f6e7b4;--card:#efd98a;--txt:#3b2f0b;--accent:#8a5a00;--sub:#6b5a22}
+[data-theme=vert]{--bg:#0f2a1d;--card:#173a29;--txt:#e6f4ea;--accent:#f0c040;--sub:#a9cdb8}
+[data-theme=bleu]{--bg:#0b1630;--card:#13224a;--txt:#e8eeff;--accent:#7fb2ff;--sub:#a3b1d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Helvetica,sans-serif;padding-top:env(safe-area-inset-top)}
+header{position:sticky;top:0;background:var(--bg);padding:10px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--card);z-index:5}
+header h1{font-size:18px;margin:0;flex:1;color:var(--accent)}
+select,input,button{font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--txt)}
+#recherche{width:100%;margin:10px 0}
+.wrap{padding:0 14px 40px}
+.sourate{display:flex;justify-content:space-between;padding:14px;margin:8px 0;background:var(--card);border-radius:12px;cursor:pointer}
+.sourate .ar{font-family:'Amiri','Geeza Pro',serif;font-size:22px;color:var(--accent)}
+.verset{background:var(--card);border-radius:12px;padding:14px;margin:10px 0}
+.verset .ar{font-family:'Amiri','Geeza Pro',serif;font-size:28px;line-height:2.2;text-align:right;direction:rtl}
+.verset .fr{font-size:16px;line-height:1.6;color:var(--sub);margin-top:8px}
+.num{color:var(--accent);font-size:13px;font-weight:bold}
+.retour{margin:10px 0}
+.reprise{background:var(--accent);color:var(--bg);padding:16px;border-radius:14px;margin:12px 0;cursor:pointer;font-size:18px}
+.reprise .num{color:var(--bg);opacity:.8}
+.entete{display:flex;justify-content:space-between;align-items:center}
+.fav{font-size:26px;background:none;border:none;color:var(--accent);padding:0 6px}
+.suppr{font-size:13px}
+.favori{cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+<h1>Le Coran</h1>
+<select id="theme">
+<option value="clair">Clair</option>
+<option value="sombre">Sombre</option>
+<option value="jaune">Jaune</option>
+<option value="vert">Vert</option>
+<option value="bleu">Bleu nuit</option>
+</select>
+</header>
+<div class="wrap" id="app"></div>
+<script src="app.js"></script>
+</body>
+</html>

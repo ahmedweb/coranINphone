@@ -5,48 +5,78 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coran">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Le Coran</title>
 <style>
-:root{--bg:#ffffff;--card:#f4f4f4;--txt:#1b1b1b;--accent:#0a7d4f;--sub:#555}
-[data-theme=sombre]{--bg:#121212;--card:#1e1e1e;--txt:#eaeaea;--accent:#4cc38a;--sub:#aaa}
-[data-theme=jaune]{--bg:#f6e7b4;--card:#efd98a;--txt:#3b2f0b;--accent:#8a5a00;--sub:#6b5a22}
-[data-theme=vert]{--bg:#0f2a1d;--card:#173a29;--txt:#e6f4ea;--accent:#f0c040;--sub:#a9cdb8}
-[data-theme=bleu]{--bg:#0b1630;--card:#13224a;--txt:#e8eeff;--accent:#7fb2ff;--sub:#a3b1d6}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Helvetica,sans-serif;padding-top:env(safe-area-inset-top)}
-header{position:sticky;top:0;background:var(--bg);padding:10px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--card);z-index:5}
-header h1{font-size:18px;margin:0;flex:1;color:var(--accent)}
-select,input,button{font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--txt)}
-#recherche{width:100%;margin:10px 0}
-.wrap{padding:0 14px 40px}
-.sourate{display:flex;justify-content:space-between;padding:14px;margin:8px 0;background:var(--card);border-radius:12px;cursor:pointer}
-.sourate .ar{font-family:'Amiri','Geeza Pro',serif;font-size:22px;color:var(--accent)}
-.verset{background:var(--card);border-radius:12px;padding:14px;margin:10px 0}
-.verset .ar{font-family:'Amiri','Geeza Pro',serif;font-size:28px;line-height:2.2;text-align:right;direction:rtl}
+:root{--bg:#ffffff;--card:#f4f4f4;--txt:#1b1b1b;--accent:#0a7d4f;--sub:#555;--onaccent:#ffffff;--ar-size:28px}
+[data-theme=sombre]{--bg:#121212;--card:#1e1e1e;--txt:#eaeaea;--accent:#4cc38a;--sub:#aaa;--onaccent:#08130d}
+[data-theme=jaune]{--bg:#f6e7b4;--card:#efd98a;--txt:#3b2f0b;--accent:#8a5a00;--sub:#6b5a22;--onaccent:#fff8e0}
+[data-theme=vert]{--bg:#0f2a1d;--card:#173a29;--txt:#e6f4ea;--accent:#f0c040;--sub:#a9cdb8;--onaccent:#0f2a1d}
+[data-theme=bleu]{--bg:#0b1630;--card:#13224a;--txt:#e8eeff;--accent:#7fb2ff;--sub:#a3b1d6;--onaccent:#0b1630}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:auto}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Helvetica,sans-serif}
+header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--card);
+  padding:calc(8px + env(safe-area-inset-top)) 12px 8px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.h-left{justify-self:start}
+.h-right{justify-self:end;display:flex;gap:6px}
+#centre{font-size:17px;font-weight:600;color:var(--accent);min-width:90px;text-align:center}
+#centre.btn{cursor:pointer;background:var(--accent);color:var(--onaccent);border:none;border-radius:20px;padding:8px 18px}
+select,input,button{font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--txt);font-family:inherit}
+.h-right button{padding:8px 10px;font-weight:600}
+.wrap{padding:0 14px 60px;max-width:720px;margin:0 auto}
+.titre{color:var(--accent);margin:16px 0 4px}
+.barre{display:flex;gap:8px;margin:10px 0}
+.barre input{flex:1;min-width:0}
+.barre button{background:var(--accent);color:var(--onaccent);border:none}
+.sourate{display:flex;justify-content:space-between;align-items:center;padding:14px;margin:8px 0;background:var(--card);border-radius:12px;cursor:pointer}
+.sourate .ar{font-family:'Amiri','Geeza Pro','Scheherazade New',serif;font-size:22px;color:var(--accent)}
+.verset{background:var(--card);border-radius:12px;padding:14px;margin:10px 0;scroll-margin-top:80px}
+.verset .ar{font-family:'Amiri','Geeza Pro','Scheherazade New',serif;font-size:var(--ar-size);line-height:2.1;text-align:right;direction:rtl;margin-top:6px}
 .verset .fr{font-size:16px;line-height:1.6;color:var(--sub);margin-top:8px}
 .num{color:var(--accent);font-size:13px;font-weight:bold}
-.retour{margin:10px 0}
-.reprise{background:var(--accent);color:var(--bg);padding:16px;border-radius:14px;margin:12px 0;cursor:pointer;font-size:18px}
-.reprise .num{color:var(--bg);opacity:.8}
-.entete{display:flex;justify-content:space-between;align-items:center}
-.fav{font-size:26px;background:none;border:none;color:var(--accent);padding:0 6px}
-.suppr{font-size:13px}
+.entete{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.actions{display:flex;gap:2px}
+.actions button{font-size:22px;background:none;border:none;color:var(--accent);padding:2px 8px}
+.reprise{background:var(--accent);color:var(--onaccent);padding:16px;border-radius:14px;margin:12px 0;cursor:pointer;font-size:18px}
+.reprise .num{color:var(--onaccent);opacity:.8}
+.grosbtn{width:100%;margin:8px 0;padding:14px;font-size:17px;border-radius:12px;background:var(--card);color:var(--txt);border:none;text-align:left}
+.suivante{background:var(--accent);color:var(--onaccent);text-align:center;font-weight:600}
+.bismillah{font-family:'Amiri','Geeza Pro','Scheherazade New',serif;font-size:calc(var(--ar-size) + 2px);text-align:center;color:var(--accent);margin:14px 0}
+h2.nomsourate{font-family:'Amiri','Geeza Pro',serif;text-align:center;color:var(--accent);margin:14px 0 4px;font-size:32px}
+mark{background:var(--accent);color:var(--onaccent);border-radius:4px;padding:0 3px}
+.info{color:var(--sub);font-size:14px;margin:6px 2px}
+.suppr{font-size:13px;padding:6px 10px}
 .favori{cursor:pointer}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--accent);color:var(--onaccent);padding:10px 18px;border-radius:20px;font-size:15px;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+.chips{display:flex;gap:8px;margin:4px 0 10px}
+.chip{padding:6px 12px;border-radius:16px;font-size:14px;border:1px solid var(--accent);background:none;color:var(--accent)}
+.chip.on{background:var(--accent);color:var(--onaccent)}
 </style>
 </head>
 <body>
 <header>
-<h1>Le Coran</h1>
-<select id="theme">
-<option value="clair">Clair</option>
-<option value="sombre">Sombre</option>
-<option value="jaune">Jaune</option>
-<option value="vert">Vert</option>
-<option value="bleu">Bleu nuit</option>
-</select>
+  <div class="h-left">
+    <select id="theme" aria-label="Thème">
+      <option value="clair">Clair</option>
+      <option value="sombre">Sombre</option>
+      <option value="jaune">Jaune</option>
+      <option value="vert">Vert</option>
+      <option value="bleu">Bleu nuit</option>
+    </select>
+  </div>
+  <div id="centre">Le Coran</div>
+  <div class="h-right">
+    <button id="plus" aria-label="Agrandir le texte arabe">A+</button>
+    <button id="moins" aria-label="Réduire le texte arabe">A−</button>
+  </div>
 </header>
 <div class="wrap" id="app"></div>
+<div class="toast" id="toast"></div>
 <script src="app.js"></script>
 </body>
 </html>

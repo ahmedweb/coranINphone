@@ -1,5 +1,6 @@
-const NOM = 'coran-v2';
-const FICHIERS = ['./', './index.html', './app.js', './manifest.json'];
+const NOM = 'coran-v3';
+const FICHIERS = ['./', './index.html', './app.js', './manifest.json',
+  './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(NOM).then(c => c.addAll(FICHIERS)));
@@ -7,13 +8,24 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(noms =>
-    Promise.all(noms.filter(n => n !== NOM).map(n => caches.delete(n)))
-  ));
+  e.waitUntil(
+    caches.keys()
+      .then(noms => Promise.all(noms.filter(n => n !== NOM && n !== 'coran-data').map(n => caches.delete(n))))
+      .then(() => self.clients.claim())
+  );
 });
 
+// Fichiers de l'appli : réseau d'abord (pour recevoir les mises à jour), cache en secours
 self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request))
+    fetch(req)
+      .then(rep => {
+        const copie = rep.clone();
+        caches.open(NOM).then(c => c.put(req, copie));
+        return rep;
+      })
+      .catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
   );
 });

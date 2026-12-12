@@ -161,6 +161,53 @@ function surligner(texte, ranges) {
   return out + esc(texte.slice(pos));
 }
 
+// ---------- Installation de l'application ----------
+let invite = null;   // proposition d'installation native (Android, Chrome, Edge)
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; });
+window.addEventListener('appinstalled', () => {
+  invite = null;
+  const b = document.getElementById('btnInstall');
+  if (b) b.remove();
+  toast('Application installée');
+});
+
+const dejaInstallee = () =>
+  window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const estIOS = () =>
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+async function installer() {
+  if (invite) {
+    invite.prompt();
+    try { await invite.userChoice; } catch (e) {}
+    invite = null;
+    return;
+  }
+  afficherGuide();
+}
+
+function afficherGuide() {
+  const ios = estIOS();
+  const etapes = ios
+    ? ['Ouvre cette page dans <b>Safari</b> (l\'installation ne marche pas depuis un autre navigateur).',
+       'Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut) en bas de l\'écran.',
+       'Choisis <b>« Sur l\'écran d\'accueil »</b>, puis touche <b>Ajouter</b>.']
+    : ['Ouvre le menu de ton navigateur (les trois points en haut à droite).',
+       'Choisis <b>« Installer l\'application »</b> ou <b>« Ajouter à l\'écran d\'accueil »</b>.',
+       'Confirme avec <b>Installer</b> ou <b>Ajouter</b>.'];
+  const fond = document.createElement('div');
+  fond.className = 'fond-guide';
+  fond.innerHTML = '<div class="guide"><h3>Installer l\'application</h3><ol>' +
+    etapes.map(x => '<li>' + x + '</li>').join('') +
+    '</ol><p class="info">Une fois installée, l\'appli s\'ouvre en plein écran et fonctionne sans connexion.</p>' +
+    '<button class="grosbtn suivante" id="fermerGuide" style="text-align:center">J\'ai compris</button></div>';
+  document.body.appendChild(fond);
+  const fermer = () => fond.remove();
+  fond.onclick = e => { if (e.target === fond) fermer(); };
+  document.getElementById('fermerGuide').onclick = fermer;
+}
+
 // ---------- Accueil ----------
 const etat = { mode: 'sourates', q: '', res: null, qRes: '', modeRes: 'fr', shown: 30 };
 
@@ -182,6 +229,7 @@ async function accueil() {
     h += '<div class="reprise" id="reprise"><div class="num">Reprendre la lecture</div>' +
       '<div>' + esc(dernier.nom) + ', verset ' + dernier.verset + '</div></div>';
   }
+  if (!dejaInstallee()) h += '<button class="grosbtn installer" id="btnInstall">⬇ Installer l\'application sur mon téléphone</button>';
   h += '<button class="grosbtn" id="btnFav">★ Mes versets favoris (' + nbFav + ')</button>';
   h += '<div class="barre"><input id="recherche" type="search" enterkeyhint="search" autocomplete="off" value="' + esc(etat.q) + '">' +
     '<button id="btnChercher">Chercher</button></div>';
@@ -203,6 +251,8 @@ async function accueil() {
 
   if (dernier) document.getElementById('reprise').onclick = () => ouvrir(dernier.sourate, dernier.verset);
   document.getElementById('btnFav').onclick = pageFavoris;
+  const bi = document.getElementById('btnInstall');
+  if (bi) bi.onclick = installer;
 
   const input = document.getElementById('recherche');
   const btn = document.getElementById('btnChercher');

@@ -1,4 +1,4 @@
-const NOM = 'coran-v4';
+const NOM = 'coran-v5';
 // Tout est enregistré dès l'installation : l'appli, les icônes et les 114 sourates avec traduction
 const FICHIERS = ['./', './index.html', './app.js', './manifest.json', './quran-data.json',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png'];

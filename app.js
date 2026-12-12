@@ -1,4 +1,3 @@
-const API = 'https://api.alquran.cloud/v1';
 const app = document.getElementById('app');
 const centre = document.getElementById('centre');
 const themeSel = document.getElementById('theme');
@@ -49,7 +48,22 @@ function setCentre(accueilActif) {
   }
 }
 
-// ---------- Données : derniers versets, favoris ----------
+// ---------- Données du Coran (fichier inclus dans l'appli, donc 100 % hors ligne) ----------
+let SOURATES = null;   // [{number, name, englishName, numberOfAyahs, v:[[arabe, français], ...]}]
+let FLAT = null;       // tous les versets à plat, pour la recherche
+
+async function charger() {
+  if (SOURATES) return SOURATES;
+  const r = await fetch('quran-data.json');
+  if (!r.ok) throw new Error('données introuvables');
+  SOURATES = (await r.json()).s;
+  FLAT = [];
+  SOURATES.forEach(s => s.v.forEach((x, i) =>
+    FLAT.push({ n: s.number, v: i + 1, nom: s.englishName, ar: x[0], fr: x[1] })));
+  return SOURATES;
+}
+
+// ---------- Favoris et dernier verset lu ----------
 const getDernier = () => lire('dernier', null);
 const setDernier = (sourate, verset, nom) => ecrire('dernier', { sourate, verset, nom });
 const getFavoris = () => lire('favoris', []);
@@ -60,30 +74,6 @@ function basculerFavori(s, v, nom, fr, ar) {
   if (estFavori(s, v)) fav = fav.filter(f => !(f.sourate === s && f.verset === v));
   else fav.push({ sourate: s, verset: v, nom, fr, ar });
   ecrire('favoris', fav);
-}
-
-// ---------- Réseau + cache hors ligne (Cache Storage) ----------
-async function getJSON(url) {
-  const c = ('caches' in window) ? await caches.open('coran-data') : null;
-  const cacheable = !url.includes('/search/');
-  try {
-    const r = await fetch(url);
-    if (!r.ok && r.status !== 404) throw new Error('http ' + r.status);
-    if (c && r.ok && cacheable) c.put(url, r.clone());
-    return await r.json();
-  } catch (e) {
-    if (c && cacheable) {
-      const m = await c.match(url);
-      if (m) return m.json();
-    }
-    throw e;
-  }
-}
-
-let listeSourates = null;
-async function getSourates() {
-  if (!listeSourates) listeSourates = (await getJSON(API + '/surah')).data;
-  return listeSourates;
 }
 
 // ---------- Partage ----------
@@ -101,35 +91,91 @@ async function partager(o) {
   catch (e) { toast('Partage impossible'); }
 }
 
-// ---------- Recherche : surlignage ----------
-function surligner(texte, mot) {
-  if (!mot) return esc(texte);
-  const re = new RegExp(mot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-  let out = '', last = 0, m;
-  while ((m = re.exec(texte))) {
-    if (m[0].length === 0) { re.lastIndex++; continue; }
-    out += esc(texte.slice(last, m.index)) + '<mark>' + esc(m[0]) + '</mark>';
-    last = m.index + m[0].length;
+// ---------- Recherche locale (sans accents ni voyelles arabes) ----------
+const DIACRITIQUES_AR = /[ؐ-ًؚ-ٰٟـۖ-ۭ]/;
+
+function normChar(c, ar) {
+  if (ar) {
+    if (DIACRITIQUES_AR.test(c)) return '';
+    if ('ٱأإآ'.includes(c)) return 'ا';
+    if (c === 'ى' || c === 'ئ') return 'ي';
+    if (c === 'ؤ') return 'و';
+    if (c === 'ة') return 'ه';
+    return c;
   }
-  return out + esc(texte.slice(last));
+  return c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[’‘]/g, "'").replace('œ', 'oe').replace('æ', 'ae');
+}
+
+function normaliser(texte, ar) {
+  let s = '';
+  const map = [];
+  for (let i = 0; i < texte.length; i++) {
+    const nc = normChar(texte[i], ar);
+    for (let k = 0; k < nc.length; k++) { s += nc[k]; map.push(i); }
+  }
+  return { s, map };
+}
+
+const INDEX = { fr: null, ar: null };
+function getIndex(ar) {
+  const cle = ar ? 'ar' : 'fr';
+  if (!INDEX[cle]) INDEX[cle] = FLAT.map(e => normaliser(ar ? e.ar : e.fr, ar));
+  return INDEX[cle];
+}
+
+function chercherVersets(q, ar) {
+  const mots = normaliser(q.trim(), ar).s.split(/\s+/).filter(Boolean);
+  if (!mots.length || mots.join('').length < 2) return null;
+  const idx = getIndex(ar);
+  const out = [];
+  FLAT.forEach((e, i) => {
+    const ix = idx[i];
+    const texte = ar ? e.ar : e.fr;
+    const ranges = [];
+    for (const m of mots) {
+      let pos = ix.s.indexOf(m), trouve = false;
+      while (pos !== -1) {
+        let fin = ix.map[pos + m.length - 1] + 1;
+        if (ar) while (fin < texte.length && DIACRITIQUES_AR.test(texte[fin])) fin++;
+        ranges.push([ix.map[pos], fin]);
+        trouve = true;
+        pos = ix.s.indexOf(m, pos + m.length);
+      }
+      if (!trouve) return;
+    }
+    out.push({ e, ranges });
+  });
+  return out;
+}
+
+function surligner(texte, ranges) {
+  const tri = ranges.slice().sort((a, b) => a[0] - b[0]);
+  let out = '', pos = 0;
+  for (const [d, f] of tri) {
+    if (f <= pos) continue;
+    const debut = Math.max(d, pos);
+    out += esc(texte.slice(pos, debut)) + '<mark>' + esc(texte.slice(debut, f)) + '</mark>';
+    pos = f;
+  }
+  return out + esc(texte.slice(pos));
 }
 
 // ---------- Accueil ----------
-const etat = { mode: 'sourates', q: '', res: null, shown: 30 };
+const etat = { mode: 'sourates', q: '', res: null, qRes: '', modeRes: 'fr', shown: 30 };
 
 async function accueil() {
   setCentre(true);
   if (observateur) observateur.disconnect();
   app.innerHTML = '<p class="info">Chargement...</p>';
   let data;
-  try { data = await getSourates(); }
+  try { data = await charger(); }
   catch (e) {
-    app.innerHTML = '<p class="info">Connexion impossible. Ouvre l\'appli une première fois avec internet pour charger la liste.</p>';
+    app.innerHTML = '<p class="info">Impossible de charger le Coran. Ouvre l\'appli une première fois avec internet, puis recharge la page.</p>';
     return;
   }
   const dernier = getDernier();
   const nbFav = getFavoris().length;
-  const horsLigne = lire('horsligne', false);
 
   let h = '';
   if (dernier) {
@@ -144,12 +190,19 @@ async function accueil() {
     '<button class="chip" data-m="fr">Mot en français</button>' +
     '<button class="chip" data-m="ar">Mot en arabe</button></div>';
   h += '<div id="zone"></div>';
-  h += '<button class="grosbtn" id="btnHL">' + (horsLigne ? '✓ Coran disponible hors ligne' : '⬇ Télécharger tout le Coran pour lire hors ligne') + '</button>';
+  h += '<p class="info" id="statut"></p>';
+  h += '<p class="info">Texte arabe : Noble Coran Encyclopédie. Traduction française : Muhammad Hamidullah (via Tanzil.net). Données issues du projet quran-json (licence Creative Commons).</p>';
   app.innerHTML = h;
+
+  if ('caches' in window) {
+    caches.match('quran-data.json').then(r => {
+      const st = document.getElementById('statut');
+      if (st && r) st.textContent = '✓ Les 114 sourates et leur traduction sont enregistrées sur ton téléphone : lecture possible sans connexion.';
+    });
+  }
 
   if (dernier) document.getElementById('reprise').onclick = () => ouvrir(dernier.sourate, dernier.verset);
   document.getElementById('btnFav').onclick = pageFavoris;
-  document.getElementById('btnHL').onclick = telechargerTout;
 
   const input = document.getElementById('recherche');
   const btn = document.getElementById('btnChercher');
@@ -178,52 +231,39 @@ async function accueil() {
       });
       return;
     }
-    if (etat.chargement) { zone.innerHTML = '<p class="info">Recherche...</p>'; return; }
-    if (etat.erreur) { zone.innerHTML = '<p class="info">' + esc(etat.erreur) + '</p>'; return; }
     if (!etat.res) { zone.innerHTML = '<p class="info">Tape un mot puis touche « Chercher ».</p>'; return; }
     if (!etat.res.length) { zone.innerHTML = '<p class="info">Aucun verset trouvé pour « ' + esc(etat.qRes) + ' ».</p>'; return; }
 
+    const ar = etat.modeRes === 'ar';
     let z = '<p class="info">' + etat.res.length + ' verset' + (etat.res.length > 1 ? 's' : '') +
       ' trouvé' + (etat.res.length > 1 ? 's' : '') + ' pour « ' + esc(etat.qRes) + ' »</p>';
     etat.res.slice(0, etat.shown).forEach((m, i) => {
       z += '<div class="verset favori" data-i="' + i + '"><div class="entete"><span class="num">' +
-        esc(m.surah.englishName) + ' · ' + m.surah.number + ':' + m.numberInSurah + '</span></div>' +
-        '<div class="' + (etat.modeRes === 'ar' ? 'ar' : 'fr') + '" style="' + (etat.modeRes === 'ar' ? '' : 'color:var(--txt)') + '">' +
-        surligner(m.text, etat.qRes) + '</div></div>';
+        esc(m.e.nom) + ' · ' + m.e.n + ':' + m.e.v + '</span></div>' +
+        '<div class="' + (ar ? 'ar' : 'fr') + '"' + (ar ? '' : ' style="color:var(--txt)"') + '>' +
+        surligner(ar ? m.e.ar : m.e.fr, m.ranges) + '</div></div>';
     });
     if (etat.shown < etat.res.length) z += '<button class="grosbtn" id="plusRes">Afficher plus de résultats</button>';
     zone.innerHTML = z;
     zone.querySelectorAll('.verset').forEach(el => {
-      el.onclick = () => {
-        const m = etat.res[Number(el.dataset.i)];
-        ouvrir(m.surah.number, m.numberInSurah);
-      };
+      el.onclick = () => { const m = etat.res[Number(el.dataset.i)]; ouvrir(m.e.n, m.e.v); };
     });
     const plus = document.getElementById('plusRes');
     if (plus) plus.onclick = () => { etat.shown += 30; rendreZone(); };
   }
 
-  async function chercher() {
+  function chercher() {
     const q = input.value.trim();
     etat.q = q;
-    if (q.length < 2) { toast('Tape au moins 2 lettres'); return; }
-    etat.chargement = true; etat.erreur = null; rendreZone();
-    const edition = etat.mode === 'ar' ? 'quran-simple' : 'fr.hamidullah';
-    try {
-      const j = await getJSON(API + '/search/' + encodeURIComponent(q) + '/all/' + edition);
-      etat.res = (j.data && j.data.matches) ? j.data.matches : [];
-      etat.qRes = q; etat.modeRes = etat.mode; etat.shown = 30;
-    } catch (e) {
-      etat.res = null;
-      etat.erreur = 'Recherche impossible : vérifie ta connexion internet.';
-    }
-    etat.chargement = false;
+    const res = chercherVersets(q, etat.mode === 'ar');
+    if (res === null) { toast('Tape au moins 2 lettres'); return; }
+    etat.res = res; etat.qRes = q; etat.modeRes = etat.mode; etat.shown = 30;
     rendreZone();
   }
 
   app.querySelectorAll('.chip').forEach(c => {
     c.onclick = () => {
-      if (etat.mode !== c.dataset.m) { etat.mode = c.dataset.m; etat.res = null; etat.erreur = null; }
+      if (etat.mode !== c.dataset.m) { etat.mode = c.dataset.m; etat.res = null; }
       majMode(); rendreZone();
       if (etat.mode !== 'sourates' && input.value.trim().length >= 2 && !etat.res) chercher();
     };
@@ -237,82 +277,34 @@ async function accueil() {
   window.scrollTo(0, 0);
 }
 
-// ---------- Téléchargement complet pour le hors ligne ----------
-let telechargement = false;
-async function telechargerTout() {
-  if (telechargement || lire('horsligne', false)) return;
-  telechargement = true;
-  const b = document.getElementById('btnHL');
-  let fait = 0;
-  try {
-    for (let n = 1; n <= 114; n += 4) {
-      const lot = [];
-      for (let k = n; k < n + 4 && k <= 114; k++) {
-        lot.push(getJSON(API + '/surah/' + k + '/editions/quran-uthmani,fr.hamidullah').then(() => {
-          fait++;
-          if (b) b.textContent = 'Téléchargement... ' + fait + '/114';
-        }));
-      }
-      await Promise.all(lot);
-    }
-    ecrire('horsligne', true);
-    if (b) b.textContent = '✓ Coran disponible hors ligne';
-    toast('Le Coran est disponible hors ligne');
-  } catch (e) {
-    if (b) b.textContent = '⬇ Réessayer le téléchargement hors ligne';
-    toast('Téléchargement interrompu');
-  }
-  telechargement = false;
-}
-
 // ---------- Lecture d'une sourate ----------
 let observateur = null;
-
-const norm = s => s.replace(/[ً-ٰٟـۖ-ۭ]/g, '').replace(/ٱ/g, 'ا');
-const BISM = 'بسم الله الرحمن الرحيم';
-function sansBismillah(texte) {
-  const mots = texte.split(' ');
-  if (mots.length > 4 && norm(mots.slice(0, 4).join(' ')) === BISM) return mots.slice(4).join(' ');
-  return texte;
-}
 
 async function ouvrir(n, versetCible) {
   setCentre(false);
   if (observateur) observateur.disconnect();
-  app.innerHTML = '<p class="info">Chargement...</p>';
   window.scrollTo(0, 0);
-  let j, liste;
-  try {
-    [j, liste] = await Promise.all([
-      getJSON(API + '/surah/' + n + '/editions/quran-uthmani,fr.hamidullah'),
-      getSourates()
-    ]);
-  } catch (e) {
-    app.innerHTML = '<p class="info">Impossible de charger cette sourate. Vérifie ta connexion ou télécharge le Coran hors ligne depuis l\'accueil.</p>';
-    return;
-  }
-  const [ar, fr] = j.data;
-  const nom = ar.englishName + ' (' + ar.name + ')';
-  const suiv = liste.find(s => s.number === n + 1);
-  const prec = liste.find(s => s.number === n - 1);
+  let liste;
+  try { liste = await charger(); }
+  catch (e) { app.innerHTML = '<p class="info">Impossible de charger le Coran.</p>'; return; }
 
-  const versets = ar.ayahs.map((a, i) => ({
-    v: a.numberInSurah,
-    ar: (a.numberInSurah === 1 && n !== 1) ? sansBismillah(a.text) : a.text,
-    fr: fr.ayahs[i].text
-  }));
+  const s = liste[n - 1];
+  const nom = s.englishName + ' (' + s.name + ')';
+  const suiv = liste[n];       // sourate n + 1
+  const prec = liste[n - 2];   // sourate n - 1
 
-  let h = '<h2 class="nomsourate">' + esc(ar.name) + '</h2>';
-  h += '<div class="info" style="text-align:center">' + esc(ar.englishName) + ' · ' + ar.numberOfAyahs + ' versets</div>';
+  let h = '<h2 class="nomsourate">' + esc(s.name) + '</h2>';
+  h += '<div class="info" style="text-align:center">' + esc(s.englishName) + ' · ' + s.numberOfAyahs + ' versets</div>';
   if (n !== 1 && n !== 9) h += '<div class="bismillah">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</div>';
-  versets.forEach(o => {
-    h += '<div class="verset" id="v' + o.v + '" data-v="' + o.v + '">' +
-      '<div class="entete"><span class="num">' + n + ':' + o.v + '</span><span class="actions">' +
-      '<button class="partage" data-v="' + o.v + '" aria-label="Partager">📤</button>' +
-      '<button class="fav" data-v="' + o.v + '" aria-label="Favori">' + (estFavori(n, o.v) ? '★' : '☆') + '</button>' +
+  s.v.forEach((x, i) => {
+    const v = i + 1;
+    h += '<div class="verset" id="v' + v + '" data-v="' + v + '">' +
+      '<div class="entete"><span class="num">' + n + ':' + v + '</span><span class="actions">' +
+      '<button class="partage" data-v="' + v + '">Partager</button>' +
+      '<button class="fav" data-v="' + v + '" aria-label="Favori">' + (estFavori(n, v) ? '★' : '☆') + '</button>' +
       '</span></div>' +
-      '<div class="ar">' + esc(o.ar) + '</div>' +
-      '<div class="fr">' + esc(o.fr) + '</div></div>';
+      '<div class="ar">' + esc(x[0]) + '</div>' +
+      '<div class="fr">' + esc(x[1]) + '</div></div>';
   });
 
   h += suiv
@@ -324,21 +316,20 @@ async function ouvrir(n, versetCible) {
   document.getElementById('suiv').onclick = () => suiv ? ouvrir(suiv.number) : accueil();
   if (prec) document.getElementById('prec').onclick = () => ouvrir(prec.number);
 
-  const parV = v => versets.find(o => o.v === v);
   app.querySelectorAll('.fav').forEach(b => {
     b.onclick = e => {
       e.stopPropagation();
-      const o = parV(Number(b.dataset.v));
-      basculerFavori(n, o.v, nom, o.fr, o.ar);
-      b.textContent = estFavori(n, o.v) ? '★' : '☆';
-      toast(estFavori(n, o.v) ? 'Ajouté aux favoris' : 'Retiré des favoris');
+      const v = Number(b.dataset.v), x = s.v[v - 1];
+      basculerFavori(n, v, nom, x[1], x[0]);
+      b.textContent = estFavori(n, v) ? '★' : '☆';
+      toast(estFavori(n, v) ? 'Ajouté aux favoris' : 'Retiré des favoris');
     };
   });
   app.querySelectorAll('.partage').forEach(b => {
     b.onclick = e => {
       e.stopPropagation();
-      const o = parV(Number(b.dataset.v));
-      partager({ sourate: n, verset: o.v, nom: ar.englishName, ar: o.ar, fr: o.fr });
+      const v = Number(b.dataset.v), x = s.v[v - 1];
+      partager({ sourate: n, verset: v, nom: s.englishName, ar: x[0], fr: x[1] });
     };
   });
 
@@ -366,7 +357,7 @@ function pageFavoris() {
   fav.forEach((f, i) => {
     h += '<div class="verset favori" data-i="' + i + '"><div class="entete"><span class="num">' +
       esc(f.nom) + ' : ' + f.verset + '</span><span class="actions">' +
-      '<button class="partage" data-i="' + i + '" aria-label="Partager">📤</button>' +
+      '<button class="partage" data-i="' + i + '">Partager</button>' +
       '<button class="suppr" data-i="' + i + '">Retirer</button></span></div>' +
       (f.ar ? '<div class="ar">' + esc(f.ar) + '</div>' : '') +
       '<div class="fr">' + esc(f.fr) + '</div></div>';
